@@ -3419,6 +3419,41 @@ void main() {
       }
     ];
 
+    // Paste your deployed Google Apps Script Web App URL below to connect
+    // the shared Listening Wall and instant hamaoghar@gmail.com form alerts:
+    const HAMAO_API_URL = '';
+
+    async function hamaoApiPost(payload) {
+      if (!HAMAO_API_URL) return null;
+      try {
+        const res = await fetch(HAMAO_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        return await res.json();
+      } catch (err) {
+        return null;
+      }
+    }
+
+    async function syncVoicesFromBackend() {
+      if (!HAMAO_API_URL) return;
+      try {
+        const res = await fetch(`${HAMAO_API_URL}?action=notes&t=${Date.now()}`);
+        const data = await res.json();
+        if (data && Array.isArray(data.notes)) {
+          voices = data.notes;
+          saveVoices(voices);
+          if (typeof render3DRoomWalls === 'function') render3DRoomWalls();
+          const drawer = document.getElementById('lw-wall-drawer');
+          if (drawer && !drawer.classList.contains('hidden') && typeof renderWallDrawer === 'function') {
+            renderWallDrawer(activeWallTab);
+          }
+        }
+      } catch (err) {}
+    }
+
     const DEFAULT_VOICES = [];
 
     let activePillar = 0;
@@ -4340,6 +4375,7 @@ void main() {
           list.push({ name, city, email, role: roleName, note, ts: new Date().toISOString() });
           localStorage.setItem('hamao_ghar_place_signups', JSON.stringify(list));
         } catch (err) {}
+        hamaoApiPost({ type: 'place', name, city, email, role: roleName, note });
 
         const subject = encodeURIComponent(`Hamāo Ghar — ${roleName} (${name})`);
         const body = encodeURIComponent(`Hi Hamāo Ghar team,\n\nName: ${name}\nCity/Town: ${city}\nEmail: ${email}\nArriving as: ${roleName}\nNote: ${note || 'Excited to be part of Hamāo Ghar!'}\n`);
@@ -4804,6 +4840,7 @@ void main() {
       document.body.style.overflow = 'hidden';
       closeWallDrawer();
       render3DRoomWalls();
+      syncVoicesFromBackend();
       if (!lwGridScanMounted) {
         lwGridScanMounted = true;
         lwGridScanHandle = mountGridScan(
@@ -4835,6 +4872,7 @@ void main() {
     }
 
     window.openListeningWallPage = openListeningWallPage;
+    syncVoicesFromBackend();
     window.closeListeningWallPage = closeListeningWallPage;
 
     const lwBackBtn = document.getElementById('lw-back-btn');
@@ -4884,6 +4922,7 @@ void main() {
         if (!focusedVoiceRef) return;
         focusedVoiceRef.likes = (typeof focusedVoiceRef.likes === 'number' ? focusedVoiceRef.likes : 0) + 1;
         saveVoices(voices);
+        if (focusedVoiceRef.id) hamaoApiPost({ type: 'like', id: focusedVoiceRef.id });
         document.getElementById('lw-focus-likes').textContent = String(focusedVoiceRef.likes);
         render3DRoomWalls();
         // Refresh drifting tile counts smoothly without losing focus popover
@@ -4918,8 +4957,10 @@ void main() {
         const pillar = document.getElementById('lw-pillar-input').value;
         const wall = LW_WALL_KEYS.includes(activeWallTab) ? activeWallTab : 'back';
         if (!quote) return;
-        voices.unshift({ quote, author, pillar, wall, likes: 1 });
+        const newNote = { id: 'n_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), quote, author, pillar, wall, likes: 1 };
+        voices.unshift(newNote);
         saveVoices(voices);
+        hamaoApiPost({ type: 'note', ...newNote });
         render3DRoomWalls();
         renderWallDrawer(wall);
         setComposePanelOpen(false);
@@ -4997,6 +5038,7 @@ void main() {
         list.push({ name, city, role, note, ts: new Date().toISOString() });
         localStorage.setItem('hamao_ghar_circle_rsvps', JSON.stringify(list));
       } catch (err) {}
+      hamaoApiPost({ type: 'circle', source: 'Join Circle Modal', name, city, role, note });
 
       const subject = encodeURIComponent(`Hamāo Ghar — ${role} (${name})`);
       const body = encodeURIComponent(`Hi Hamāo Ghar team,\n\nName: ${name}\nCity/Town: ${city}\nJoining as: ${role}\nNote: ${note || 'Looking forward to The First Circle!'}\n`);
@@ -6218,6 +6260,14 @@ void main() {
             });
             localStorage.setItem('hamao_ghar_circle_rsvps', JSON.stringify(list));
           } catch (err) {}
+          hamaoApiPost({
+            type: 'circle',
+            source: 'First Circle Stepper',
+            name: formState.name.trim() || 'Friend',
+            city: formState.city.trim() || 'Not specified',
+            role: formState.role,
+            note: formState.note.trim()
+          });
           showToast(`Welcome to The First Circle, ${formState.name.trim() || 'Friend'}.`);
         }
 
